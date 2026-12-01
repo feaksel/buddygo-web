@@ -284,16 +284,29 @@ addEventListener('pointermove', e => {
   mat.uniforms.uMouse.value.copy(mouse);
 });
 document.addEventListener('pointerleave', () => mat.uniforms.uMouse.value.set(9, 9));
-let VH = innerHeight, lastW = 0; // VH = canvas height (100lvh): stable while a phone's URL bar slides in/out
+// Desktop: one fixed full-screen canvas.
+// Phones: the canvas is placed *inside the page* over the gap the shape lives in, so the browser scrolls it
+// together with the cards (no frame of lag = no rubber-banding). JS only re-places it when the shape hops gaps.
+const cv = renderer.domElement, labelsEl = $('#labels');
+let VH = innerHeight, SCREEN_H = innerHeight, lastW = 0, slotTop = -1, slotH = -1;
+function setCanvas(W, H) {
+  renderer.setSize(W, H, false); VH = H;
+  camera.aspect = W / H; camera.updateProjectionMatrix(); mat.uniforms.uAspect.value = camera.aspect;
+}
+function placeSlot(top, h) { // phones only; small layout wobbles (reveal animations) are ignored
+  if (Math.abs(top - slotTop) < 30 && Math.abs(h - slotH) < 30) return;
+  slotTop = top; slotH = h;
+  for (const el of [cv, labelsEl]) { el.style.top = top + 'px'; el.style.height = h + 'px'; }
+  setCanvas(innerWidth, h);
+}
 function resize() {
-  const W = innerWidth, H = renderer.domElement.clientHeight || innerHeight;
-  if (W === lastW && H === VH) return readScroll();
-  lastW = W; VH = H;
-  renderer.setSize(W, H, false);
-  camera.aspect = W / H; camera.updateProjectionMatrix();
-  mat.uniforms.uPx.value = renderer.getPixelRatio() * H / 900;
-  mat.uniforms.uAspect.value = camera.aspect;
-  baseScale = mobile() ? Math.min(0.62, camera.aspect * 0.95) : Math.min(1, camera.aspect / 1.6);
+  const W = innerWidth, mob = mobile();
+  document.documentElement.classList.toggle('m-stage', mob);
+  if (W === lastW && (mob || cv.clientHeight === VH)) return readScroll(); // phone URL bar: nothing to do
+  lastW = W; SCREEN_H = innerHeight; slotTop = slotH = -1;
+  mat.uniforms.uPx.value = renderer.getPixelRatio() * SCREEN_H / 900;
+  baseScale = mob ? Math.min(0.62, W / SCREEN_H * 0.95) : Math.min(1, W / SCREEN_H / 1.6);
+  if (!mob) { for (const el of [cv, labelsEl]) el.style.top = el.style.height = ''; setCanvas(W, cv.clientHeight || innerHeight); }
   readScroll();
 }
 addEventListener('resize', resize); resize();
@@ -301,9 +314,9 @@ addEventListener('resize', resize); resize();
 // hero: put the paw's main pad exactly behind the photo, wherever CSS laid it out
 const heroImg = $('.hero-photo img'), HW = Math.tan(Math.PI / 9) * 10; // half view height at z=0 (fov 40, cam z 10)
 function heroFit() {
-  const r = heroImg.getBoundingClientRect();
+  const r = heroImg.getBoundingClientRect(), top = cv.getBoundingClientRect().top; // relative to the canvas
   const x = ((r.left + r.width / 2) / innerWidth * 2 - 1) * HW * camera.aspect;
-  const y = (1 - (r.top + r.height / 2) / VH * 2) * HW;
+  const y = (1 - (r.top - top + r.height / 2) / VH * 2) * HW;
   const s = (r.width / 2 / VH * 2 * HW) * 1.12 / (PAD_R * PAW_S); // 12% ring of dots around the photo
   return [x, y - PAD_Y * PAW_S * s, s];
 }
@@ -327,14 +340,14 @@ const LAST = shapes.length - 1; // final chapter = wordmark
 const contentSpan = sec => { let t = 1e9, b = -1e9;
   for (const c of sec.children) { if (c.classList.contains('trail')) continue; const r = c.getBoundingClientRect(); if (r.height) { t = Math.min(t, r.top); b = Math.max(b, r.bottom); } }
   return [t, b]; };
-function phoneStage() {
-  const R = sections.map(contentSpan), ph = heroImg.getBoundingClientRect(), aim = VH * 0.42;
-  let best = { k: 0, c: ph.top + ph.height / 2, h: 0 };
+function phoneStage() { // which gap (k) the shape is in; top/h in page coordinates, c = gap centre on screen
+  const R = sections.map(contentSpan), ph = heroImg.getBoundingClientRect(), sy = scrollY, aim = SCREEN_H * 0.42;
+  let best = { k: 0, c: ph.top + ph.height / 2, top: 0, h: ph.bottom + sy + 40 };
   for (let k = 1; k < sections.length; k++) {
     const c = (R[k - 1][1] + R[k][0]) / 2;
-    if (Math.abs(c - aim) < Math.abs(best.c - aim)) best = { k, c, h: R[k][0] - R[k - 1][1] };
+    if (Math.abs(c - aim) < Math.abs(best.c - aim)) best = { k, c, top: R[k - 1][1] + sy, h: R[k][0] - R[k - 1][1] };
   }
-  best.alpha = clamp(1.7 - Math.abs(best.c - aim) / (VH * 0.4)); // full strength across most of the screen, fades only at the edges
+  best.alpha = clamp(1.7 - Math.abs(best.c - aim) / (SCREEN_H * 0.4)); // full strength across most of the screen, fades only at the edges
   return best;
 }
 
@@ -350,18 +363,19 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.05); last = now;
   cur = reduce ? target : lerp(cur, target, 1 - Math.exp(-dt * 4.5));
   intro = Math.min(intro + dt / 2.2, 1);
-    const hf = heroFit();
-  let base, m, gx, gy, gs, alpha = 1;
+  let base, m, gx, gy, gs, alpha = 1, hf;
   if (mobile()) {
     const st = phoneStage(); alpha = st.alpha;
-    if (st.k === 0) { base = 0; m = 0; [gx, gy, gs] = hf; frac4 = 0; }
+    placeSlot(st.top - st.h * 0.35, st.h * 1.7); // canvas overhangs the gap (hidden behind the cards) so flying dots never hit its edge
+    if (st.k === 0) { base = 0; m = 0; [gx, gy, gs] = hf = heroFit(); frac4 = 0; }
     else {
-      base = st.k - 1; m = ease(clamp((VH * 0.8 - st.c) / (VH * 0.42)));
-      const wpp = 2 * HW / VH, fitS = i => Math.min(baseScale * SC_M[i], Math.max(st.h, 1) * 0.8 * wpp / BOX[i][1], innerWidth * 0.86 * wpp / BOX[i][0]);
-      gx = 0; gy = (1 - st.c / VH * 2) * HW; gs = lerp(fitS(base), fitS(st.k), m);
-      frac4 = st.k === 4 ? clamp((VH * 0.62 - st.c) / (VH * 0.35)) : st.k > 4 ? 1 : 0;
+      const H = SCREEN_H; base = st.k - 1; m = ease(clamp((H * 0.8 - st.c) / (H * 0.42)));
+      const wpp = 2 * HW / VH, fitS = i => SC_M[i] * Math.min(0.8 / 1.7 * 2 * HW / BOX[i][1], innerWidth * 0.86 * wpp / BOX[i][0]); // 80% of the gap
+      gx = 0; gy = 0; gs = lerp(fitS(base), fitS(st.k), m); // centred in its own little canvas
+      frac4 = st.k === 4 ? clamp((H * 0.62 - st.c) / (H * 0.35)) : st.k > 4 ? 1 : 0;
     }
   } else {
+    hf = heroFit();
     base = Math.min(Math.floor(cur), shapes.length - 1);
     const f = cur - base, nx = Math.min(base + 1, LAST);
     m = ease(clamp((f - 0.55) / 0.4));                 // morph only in the last part of a chapter
@@ -394,7 +408,7 @@ function frame(now) {
   const w = k => (k === base ? 1 - m : k === base + 1 ? m : 0);
   routeGeo.setDrawRange(0, Math.floor(routeCount * frac4 / 3) * 3);
   routeMat.opacity = w(4) * alpha;
-  mat.uniforms.uAlpha.value = alpha; mat.uniforms.uScale.value = gs;
+  mat.uniforms.uAlpha.value = alpha; mat.uniforms.uScale.value = gs * VH / SCREEN_H; // dot size follows on-screen shape size
   if (km) { km.textContent = (frac4 * 2.4).toFixed(2); mins.textContent = Math.round(frac4 * 38); }
 
   const k1 = pinKey(base, frac4), k2 = pinKey(Math.min(base + 1, LAST), frac4);

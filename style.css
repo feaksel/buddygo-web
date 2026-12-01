@@ -213,6 +213,8 @@ footer{width:100%;display:flex;flex-wrap:wrap;justify-content:space-between;alig
 
 /* city labels from the WebGL map */
 #labels{position:fixed;inset:0;z-index:1;pointer-events:none}
+/* phones: canvas + city chips live in the page (top/height set by JS) and scroll natively with the cards */
+.m-stage #gl,.m-stage #labels{position:absolute;left:0;right:auto;bottom:auto;width:100%}
 /* empty parts of a section let clicks through to the map's city chips underneath */
 main,.sec{pointer-events:none}.sec>*{pointer-events:auto}
 .city{position:absolute;left:0;top:0;font:600 12px var(--body);white-space:nowrap;padding:4px 11px;border-radius:999px;background:var(--paper);color:var(--ink);text-decoration:none;box-shadow:0 4px 12px -4px rgba(31,35,64,.35);opacity:0;transition:background .2s,color .2s}
