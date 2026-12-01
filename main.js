@@ -139,12 +139,6 @@ const shield = g => {
   g.beginPath(); g.moveTo(172, 260); g.lineTo(236, 324); g.lineTo(352, 196); g.stroke();
 };
 const heart = g => { heartPath(g, 256, 270, 13.5); g.fill(); };
-const bubble = g => { // FAQ: speech bubble with a question mark cut out
-  g.beginPath(); g.roundRect(56, 80, 400, 300, 90); g.fill();
-  g.beginPath(); g.moveTo(150, 360); g.lineTo(110, 460); g.lineTo(240, 370); g.fill();
-  g.globalCompositeOperation = 'destination-out'; g.font = '800 230px Fraunces, Georgia, serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 256, 240);
-};
 // final chapter: the real BuddyGo wordmark (vector, from the brand blog) drawn into the sampler
 const logo = new Image(); logo.src = 'assets/buddygo-wordmark.svg';
 await Promise.race([Promise.all([logo.decode().catch(() => {}), document.fonts.load('800 100px Fraunces')]), new Promise(r => setTimeout(r, 2500))]);
@@ -170,13 +164,12 @@ const shapes = [
   place(sample(streets), ST_S, ST_RX, 0.03),
   place(sample(shield), 4.4),
   place(sample(heart), 4.6),
-  place(sample(bubble), 4.4),
   place(wordUV, 7.5, 0, 0.1),
 ];
 // where each chapter's shape sits [x, y] (desktop / mobile)
-const OFF_M = Array(9).fill([0, 1.85]); // phones: one fixed stage near the top, cards slide over it
-const OFF = [[3.7, 1.1], [2.0, -0.3], [-2.7, 0], [2.7, 0], [-1.6, -0.2], [3.2, 0], [-2.7, 0], [-2.7, 0], [0, 1.9]];
-const SC_M = [1, 1.0, 1, 1, 0.95, 1, 1, 1, 0.8]; // per-chapter scale on phones (map & streets are wide)
+const OFF_M = Array(8).fill([0, 1.85]); // phones: one fixed stage near the top, cards slide over it
+const OFF = [[3.7, 1.1], [2.0, -0.3], [-2.7, 0], [2.7, 0], [-1.6, -0.2], [3.2, 0], [-2.7, 0], [0, 1.9]];
+const SC_M = [1, 1.0, 1, 1, 0.95, 1, 1, 0.8]; // per-chapter scale on phones (map & streets are wide)
 
 /* --- particles --- */
 const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N);
@@ -330,16 +323,14 @@ const ease = t => t * t * (3 - 2 * t);
 const clamp = t => t < 0 ? 0 : t > 1 ? 1 : t;
 const lerp = (a, b, t) => a + (b - a) * t;
 const km = $('#km'), mins = $('#min');
-let intro = reduce ? 1 : 0, last = performance.now(), prevT = 0, kick = 0;
+let intro = reduce ? 1 : 0, last = performance.now();
 const v3 = new THREE.Vector3();
 
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.05); last = now;
   cur = reduce ? target : lerp(cur, target, 1 - Math.exp(-dt * 4.5));
   intro = Math.min(intro + dt / 2.2, 1);
-  // scroll speed (chapters/s) -> dots loosen up while you scroll, settle when you stop
-  kick = lerp(kick, reduce ? 0 : clamp(Math.abs(target - prevT) / Math.max(dt, 1e-3) * 0.9), 0.12); prevT = target;
-  const hf = heroFit();
+    const hf = heroFit();
   let base, m, gx, gy, gs;
   {
     base = Math.min(Math.floor(cur), shapes.length - 1);
@@ -357,7 +348,7 @@ function frame(now) {
   for (let i = 0; i < N; i++) {
     const t = ease(clamp((m - delay[i] * 0.35) / 0.65)), sw = Math.sin(t * Math.PI), j = i * 3;
     for (let k = 0; k < 3; k++) {
-      const p = A[j + k] + (B[j + k] - A[j + k]) * t + swirl[j + k] * (sw + kick * 0.22);
+      const p = A[j + k] + (B[j + k] - A[j + k]) * t + swirl[j + k] * sw;
       pos[j + k] = ie < 1 ? scatter[j + k] + (p - scatter[j + k]) * ie : p;
     }
   }
@@ -366,7 +357,7 @@ function frame(now) {
   group.position.set(gx, gy, 0);
   const free = base === 0 ? m : 1, idle = reduce ? 0 : 1; // free = 0 while glued to the hero photo
   group.scale.setScalar(gs * (1 + free * idle * 0.02 * Math.sin(now / 900)));  // slow breathing
-  const fr = cur - base, tilt = free * idle * ((fr - 0.5) * 0.5 + Math.sin(now / 3200) * 0.12);  // scroll-linked turn
+  const tilt = free * idle * Math.sin(now / 3200) * 0.12;  // slow idle sway, independent of scrolling
   group.rotation.y = lerp(group.rotation.y, free * mouse.x * 0.12 * (mouse.x < 2) + tilt, 0.08);
   group.rotation.x = lerp(group.rotation.x, free * (-mouse.y * 0.06 * (mouse.y < 2) + idle * Math.sin(now / 2600) * 0.05), 0.08);
   group.rotation.z = lerp(group.rotation.z, free * idle * Math.sin(now / 4100) * 0.03, 0.08);
