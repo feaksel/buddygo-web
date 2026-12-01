@@ -139,9 +139,15 @@ const shield = g => {
   g.beginPath(); g.moveTo(172, 260); g.lineTo(236, 324); g.lineTo(352, 196); g.stroke();
 };
 const heart = g => { heartPath(g, 256, 270, 13.5); g.fill(); };
+const bubble = g => { // FAQ: speech bubble with a question mark cut out
+  g.beginPath(); g.roundRect(56, 80, 400, 300, 90); g.fill();
+  g.beginPath(); g.moveTo(150, 360); g.lineTo(110, 460); g.lineTo(240, 370); g.fill();
+  g.globalCompositeOperation = 'destination-out'; g.font = '800 230px Fraunces, Georgia, serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 256, 240);
+};
 // final chapter: the real BuddyGo wordmark (vector, from the brand blog) drawn into the sampler
 const logo = new Image(); logo.src = 'assets/buddygo-wordmark.svg';
-await Promise.race([logo.decode().catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
+await Promise.race([Promise.all([logo.decode().catch(() => {}), document.fonts.load('800 100px Fraunces')]), new Promise(r => setTimeout(r, 2500))]);
 const LW = 496, LH = LW * (logo.naturalHeight / logo.naturalWidth || 0.34);
 const word = g => g.drawImage(logo, 8, 256 - LH / 2, LW, LH);
 const wordUV = sample(word);
@@ -164,12 +170,13 @@ const shapes = [
   place(sample(streets), ST_S, ST_RX, 0.03),
   place(sample(shield), 4.4),
   place(sample(heart), 4.6),
+  place(sample(bubble), 4.4),
   place(wordUV, 7.5, 0, 0.1),
 ];
 // where each chapter's shape sits [x, y] (desktop / mobile)
-const OFF_M = Array(8).fill([0, 1.85]); // phones: one fixed stage near the top, cards slide over it
-const OFF = [[3.7, 1.1], [2.0, -0.3], [-2.7, 0], [2.7, 0], [-1.6, -0.2], [3.2, 0], [-2.7, 0], [0, 1.9]];
-const SC_M = [1, 1.0, 1, 1, 0.95, 1, 1, 0.8]; // per-chapter scale on phones (map & streets are wide)
+const OFF_M = Array(9).fill([0, 1.85]); // phones: one fixed stage near the top, cards slide over it
+const OFF = [[3.7, 1.1], [2.0, -0.3], [-2.7, 0], [2.7, 0], [-1.6, -0.2], [3.2, 0], [-2.7, 0], [-2.7, 0], [0, 1.9]];
+const SC_M = [1, 1.0, 1, 1, 0.95, 1, 1, 1, 0.8]; // per-chapter scale on phones (map & streets are wide)
 
 /* --- particles --- */
 const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N);
@@ -197,7 +204,8 @@ const mat = new THREE.ShaderMaterial({
     uniform float uTime, uPx, uAspect, uLogo; uniform vec2 uMouse;
     varying vec3 vC; varying float vA;
     void main(){
-      vec3 p = position + 0.018 * vec3(sin(uTime*1.3 + aSize*40.), cos(uTime*1.1 + aSize*31.), 0.);
+      vec3 p = position + 0.018 * vec3(sin(uTime*1.3 + aSize*40.), cos(uTime*1.1 + aSize*31.), 0.)
+        + vec3(0., 0.045 * sin(uTime*1.4 + position.x*1.3), 0.09 * sin(uTime*1.1 + position.x*0.9 + position.y*0.7)); // soft wave
       vec4 mv = modelViewMatrix * vec4(p, 1.);
       vec4 cp = projectionMatrix * mv;
       vec2 d = (cp.xy / cp.w - uMouse) * vec2(uAspect, 1.);
@@ -304,26 +312,43 @@ function heroFit() {
   return [x, y - PAD_Y * PAW_S * s, s];
 }
 
+// desktop: centre each chapter's shape in the free space beside its card, scaled to fit (never over the card)
+const BOX = shapes.map(a => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (let i = 0; i < a.length; i += 3) { x0 = Math.min(x0, a[i]); x1 = Math.max(x1, a[i]); y0 = Math.min(y0, a[i + 1]); y1 = Math.max(y1, a[i + 1]); }
+  return [x1 - x0, y1 - y0]; });
+const sideFit = i => {
+  const sec = sections[i], el = sec.querySelector('.card,.plain'), r = el.getBoundingClientRect(), wpp = 2 * HW / innerHeight;
+  const [a, b] = sec.classList.contains('r') ? [24, r.left - 24] : [r.right + 24, innerWidth - 56];
+  const s = Math.min(1.15, (b - a) * wpp * 0.88 / BOX[i][0], innerHeight * wpp * 0.66 / BOX[i][1]);
+  return [((a + b) / 2 / innerWidth * 2 - 1) * HW * camera.aspect, OFF[i][1], s];
+};
+
+const LAST = shapes.length - 1; // final chapter = wordmark
+
 /* ---------- loop ---------- */
 const ease = t => t * t * (3 - 2 * t);
 const clamp = t => t < 0 ? 0 : t > 1 ? 1 : t;
 const lerp = (a, b, t) => a + (b - a) * t;
 const km = $('#km'), mins = $('#min');
-let intro = reduce ? 1 : 0, last = performance.now();
+let intro = reduce ? 1 : 0, last = performance.now(), prevT = 0, kick = 0;
 const v3 = new THREE.Vector3();
 
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.05); last = now;
   cur = reduce ? target : lerp(cur, target, 1 - Math.exp(-dt * 4.5));
   intro = Math.min(intro + dt / 2.2, 1);
+  // scroll speed (chapters/s) -> dots loosen up while you scroll, settle when you stop
+  kick = lerp(kick, reduce ? 0 : clamp(Math.abs(target - prevT) / Math.max(dt, 1e-3) * 0.9), 0.12); prevT = target;
   const hf = heroFit();
   let base, m, gx, gy, gs;
   {
     base = Math.min(Math.floor(cur), shapes.length - 1);
-    const f = cur - base, mob = mobile(), O = mob ? OFF_M : OFF, nx = Math.min(base + 1, 7);
+    const f = cur - base, mob = mobile(), O = mob ? OFF_M : OFF, nx = Math.min(base + 1, LAST);
     m = ease(clamp((f - 0.55) / 0.4));                 // morph only in the last part of a chapter
-    const off = i => (i === 0 ? hf : O[i]), cs = i => (i === 0 ? hf[2] : baseScale * (mob ? SC_M[i] : 1));
-    gx = lerp(off(base)[0], off(nx)[0], m); gy = lerp(off(base)[1], off(nx)[1], m); gs = lerp(cs(base), cs(nx), m);
+    const fit = i => (i === 0 ? hf : mob ? [...O[i], baseScale * SC_M[i]] : i === LAST ? [...O[LAST], baseScale] : sideFit(i));
+    const p0 = fit(base), p1 = fit(nx);
+    gx = lerp(p0[0], p1[0], m); gy = lerp(p0[1], p1[1], m); gs = lerp(p0[2], p1[2], m);
+    if (mob && base > 0) gy += (0.5 - f) * 0.7;        // phones: the stage drifts with the scroll instead of sitting still
     frac4 = base === 4 ? clamp(f / 0.55) : base > 4 ? 1 : 0;
   }
   const A = shapes[base], B = shapes[Math.min(base + 1, shapes.length - 1)];
@@ -332,17 +357,19 @@ function frame(now) {
   for (let i = 0; i < N; i++) {
     const t = ease(clamp((m - delay[i] * 0.35) / 0.65)), sw = Math.sin(t * Math.PI), j = i * 3;
     for (let k = 0; k < 3; k++) {
-      const p = A[j + k] + (B[j + k] - A[j + k]) * t + swirl[j + k] * sw;
+      const p = A[j + k] + (B[j + k] - A[j + k]) * t + swirl[j + k] * (sw + kick * 0.22);
       pos[j + k] = ie < 1 ? scatter[j + k] + (p - scatter[j + k]) * ie : p;
     }
   }
   geo.attributes.position.needsUpdate = true;
 
   group.position.set(gx, gy, 0);
-  group.scale.setScalar(gs);
-  const free = base === 0 ? m : 1; // 0 while glued to the hero photo
-  group.rotation.y = lerp(group.rotation.y, free * (mouse.x * 0.12 * (mouse.x < 2) + (reduce || mobile() ? 0 : Math.sin(now / 3200) * 0.1)), 0.08);
-  group.rotation.x = lerp(group.rotation.x, free * -mouse.y * 0.06 * (mouse.y < 2), 0.08);
+  const free = base === 0 ? m : 1, idle = reduce ? 0 : 1; // free = 0 while glued to the hero photo
+  group.scale.setScalar(gs * (1 + free * idle * 0.02 * Math.sin(now / 900)));  // slow breathing
+  const fr = cur - base, tilt = free * idle * ((fr - 0.5) * 0.5 + Math.sin(now / 3200) * 0.12);  // scroll-linked turn
+  group.rotation.y = lerp(group.rotation.y, free * mouse.x * 0.12 * (mouse.x < 2) + tilt, 0.08);
+  group.rotation.x = lerp(group.rotation.x, free * (-mouse.y * 0.06 * (mouse.y < 2) + idle * Math.sin(now / 2600) * 0.05), 0.08);
+  group.rotation.z = lerp(group.rotation.z, free * idle * Math.sin(now / 4100) * 0.03, 0.08);
 
   // weights of chapters for map labels / route
   const w = k => (k === base ? 1 - m : k === base + 1 ? m : 0);
@@ -350,7 +377,7 @@ function frame(now) {
   routeMat.opacity = w(4);
   if (km) { km.textContent = (frac4 * 2.4).toFixed(2); mins.textContent = Math.round(frac4 * 38); }
 
-  const k1 = pinKey(base, frac4), k2 = pinKey(Math.min(base + 1, 7), frac4);
+  const k1 = pinKey(base, frac4), k2 = pinKey(Math.min(base + 1, LAST), frac4);
   pin.position.set(lerp(k1[0], k2[0], m), lerp(k1[1], k2[1], m) + Math.sin(now / 600) * 0.08, lerp(k1[2], k2[2], m));
   pin.scale.setScalar(Math.max(lerp(k1[3], k2[3], m), 0.001));
   pin.rotation.y = Math.sin(now / 1400) * 0.5 + mouse.x * 0.4 * (mouse.x < 2);
@@ -365,7 +392,7 @@ function frame(now) {
 
   mat.uniforms.uTime.value = reduce ? 0 : now / 1000;
   camera.position.x = lerp(camera.position.x, free * mouse.x * 0.25 * (mouse.x < 2), 0.05);
-  mat.uniforms.uLogo.value = w(7);
+  mat.uniforms.uLogo.value = w(LAST);
   camera.lookAt(0, 0, 0);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
