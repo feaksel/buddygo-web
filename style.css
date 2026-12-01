@@ -14,7 +14,7 @@ html{scroll-behavior:smooth;scroll-padding-top:70px}
 body{background:var(--cream);color:var(--ink);font:15px/1.65 var(--body);overflow-x:hidden;-webkit-font-smoothing:antialiased}
 a{color:inherit}
 img{display:block;max-width:100%;height:auto}
-#gl{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+#gl{position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;z-index:0;pointer-events:none} /* lvh: no resize when a phone's URL bar moves */
 main,.top,.dots{position:relative;z-index:2}
 
 /* loader: bouncing app icon */

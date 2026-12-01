@@ -49,7 +49,7 @@ $('#search').addEventListener('submit', e => {
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: true, alpha: true }); }
 catch { done(); throw new Error('WebGL yok — sayfa düz HTML olarak çalışır'); }
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 860 ? 1.5 : 2)); // phones: fewer pixels, steadier frames
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
 const scene = new THREE.Scene();
@@ -167,7 +167,6 @@ const shapes = [
   place(wordUV, 7.5, 0, 0.1),
 ];
 // where each chapter's shape sits [x, y] (desktop / mobile)
-const OFF_M = Array(8).fill([0, 1.85]); // phones: one fixed stage near the top, cards slide over it
 const OFF = [[3.7, 1.1], [2.0, -0.3], [-2.7, 0], [2.7, 0], [-1.6, -0.2], [3.2, 0], [-2.7, 0], [0, 1.9]];
 const SC_M = [1, 1.0, 1, 1, 0.95, 1, 1, 0.8]; // per-chapter scale on phones (map & streets are wide)
 
@@ -191,10 +190,10 @@ geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
 geo.setAttribute('aLogo', new THREE.BufferAttribute(logoRGB, 3));
 const mat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false,
-  uniforms: { uLogo: { value: 0 }, uTime: { value: 0 }, uPx: { value: 1 }, uMouse: { value: new THREE.Vector2(9, 9) }, uAspect: { value: 1 } },
+  uniforms: { uAlpha: { value: 1 }, uScale: { value: 1 }, uLogo: { value: 0 }, uTime: { value: 0 }, uPx: { value: 1 }, uMouse: { value: new THREE.Vector2(9, 9) }, uAspect: { value: 1 } },
   vertexShader: /* glsl */`
     attribute vec3 aColor, aLogo; attribute float aSize;
-    uniform float uTime, uPx, uAspect, uLogo; uniform vec2 uMouse;
+    uniform float uTime, uPx, uAspect, uLogo, uScale; uniform vec2 uMouse;
     varying vec3 vC; varying float vA;
     void main(){
       vec3 p = position + 0.018 * vec3(sin(uTime*1.3 + aSize*40.), cos(uTime*1.1 + aSize*31.), 0.)
@@ -205,15 +204,15 @@ const mat = new THREE.ShaderMaterial({
       float l = length(d);
       cp.xy += d / max(l, 1e-3) * vec2(1. / uAspect, 1.) * smoothstep(.22, 0., l) * .07 * cp.w; // cursor pushes dots away
       gl_Position = cp;
-      gl_PointSize = aSize * uPx * (24. + 4. * sin(uTime * 2. + aSize * 90.)) / -mv.z;
+      gl_PointSize = aSize * uPx * (24. + 4. * sin(uTime * 2. + aSize * 90.)) / -mv.z * clamp(pow(uScale, .6), .6, 1.3); // smaller shape -> smaller dots
       vC = mix(aColor, aLogo, uLogo); vA = .9;
     }`,
   fragmentShader: /* glsl */`
-    varying vec3 vC; varying float vA;
+    varying vec3 vC; varying float vA; uniform float uAlpha;
     void main(){
       float d = length(gl_PointCoord - .5);
       if (d > .5) discard;
-      gl_FragColor = vec4(vC, smoothstep(.5, .38, d) * vA); // crisp confetti dot
+      gl_FragColor = vec4(vC, smoothstep(.5, .38, d) * vA * uAlpha); // crisp confetti dot
     }`,
 });
 const group = new THREE.Group();
@@ -285,10 +284,14 @@ addEventListener('pointermove', e => {
   mat.uniforms.uMouse.value.copy(mouse);
 });
 document.addEventListener('pointerleave', () => mat.uniforms.uMouse.value.set(9, 9));
+let VH = innerHeight, lastW = 0; // VH = canvas height (100lvh): stable while a phone's URL bar slides in/out
 function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  mat.uniforms.uPx.value = renderer.getPixelRatio() * innerHeight / 900;
+  const W = innerWidth, H = renderer.domElement.clientHeight || innerHeight;
+  if (W === lastW && H === VH) return readScroll();
+  lastW = W; VH = H;
+  renderer.setSize(W, H, false);
+  camera.aspect = W / H; camera.updateProjectionMatrix();
+  mat.uniforms.uPx.value = renderer.getPixelRatio() * H / 900;
   mat.uniforms.uAspect.value = camera.aspect;
   baseScale = mobile() ? Math.min(0.62, camera.aspect * 0.95) : Math.min(1, camera.aspect / 1.6);
   readScroll();
@@ -300,8 +303,8 @@ const heroImg = $('.hero-photo img'), HW = Math.tan(Math.PI / 9) * 10; // half v
 function heroFit() {
   const r = heroImg.getBoundingClientRect();
   const x = ((r.left + r.width / 2) / innerWidth * 2 - 1) * HW * camera.aspect;
-  const y = (1 - (r.top + r.height / 2) / innerHeight * 2) * HW;
-  const s = (r.width / 2 / innerHeight * 2 * HW) * 1.12 / (PAD_R * PAW_S); // 12% ring of dots around the photo
+  const y = (1 - (r.top + r.height / 2) / VH * 2) * HW;
+  const s = (r.width / 2 / VH * 2 * HW) * 1.12 / (PAD_R * PAW_S); // 12% ring of dots around the photo
   return [x, y - PAD_Y * PAW_S * s, s];
 }
 
@@ -310,14 +313,30 @@ const BOX = shapes.map(a => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
   for (let i = 0; i < a.length; i += 3) { x0 = Math.min(x0, a[i]); x1 = Math.max(x1, a[i]); y0 = Math.min(y0, a[i + 1]); y1 = Math.max(y1, a[i + 1]); }
   return [x1 - x0, y1 - y0]; });
 const sideFit = i => {
-  const sec = sections[i], el = sec.querySelector('.card,.plain'), r = el.getBoundingClientRect(), wpp = 2 * HW / innerHeight;
+  const sec = sections[i], el = sec.querySelector('.card,.plain'), r = el.getBoundingClientRect(), wpp = 2 * HW / VH;
   const [a, b] = sec.classList.contains('r') ? [24, r.left - 24] : [r.right + 24, innerWidth - 56];
   const persp = i === 4 ? 0.7 : 1; // tilted street grid: its near edge projects wider than its box
-  const s = persp * Math.min(1.15, (b - a) * wpp * 0.88 / BOX[i][0], innerHeight * wpp * 0.66 / BOX[i][1]);
+  const s = persp * Math.min(1.15, (b - a) * wpp * 0.88 / BOX[i][0], VH * wpp * 0.66 / BOX[i][1]);
   return [((a + b) / 2 / innerWidth * 2 - 1) * HW * camera.aspect, OFF[i][1], s];
 };
 
 const LAST = shapes.length - 1; // final chapter = wordmark
+
+// phones: the shape lives in the empty gap between two content blocks and scrolls with it;
+// it morphs as the gap rises, and fades near the screen edges so hopping to the next gap is invisible
+const contentSpan = sec => { let t = 1e9, b = -1e9;
+  for (const c of sec.children) { if (c.classList.contains('trail')) continue; const r = c.getBoundingClientRect(); if (r.height) { t = Math.min(t, r.top); b = Math.max(b, r.bottom); } }
+  return [t, b]; };
+function phoneStage() {
+  const R = sections.map(contentSpan), ph = heroImg.getBoundingClientRect(), aim = VH * 0.42;
+  let best = { k: 0, c: ph.top + ph.height / 2, h: 0 };
+  for (let k = 1; k < sections.length; k++) {
+    const c = (R[k - 1][1] + R[k][0]) / 2;
+    if (Math.abs(c - aim) < Math.abs(best.c - aim)) best = { k, c, h: R[k][0] - R[k - 1][1] };
+  }
+  best.alpha = clamp(1.7 - Math.abs(best.c - aim) / (VH * 0.4)); // full strength across most of the screen, fades only at the edges
+  return best;
+}
 
 /* ---------- loop ---------- */
 const ease = t => t * t * (3 - 2 * t);
@@ -332,15 +351,23 @@ function frame(now) {
   cur = reduce ? target : lerp(cur, target, 1 - Math.exp(-dt * 4.5));
   intro = Math.min(intro + dt / 2.2, 1);
     const hf = heroFit();
-  let base, m, gx, gy, gs;
-  {
+  let base, m, gx, gy, gs, alpha = 1;
+  if (mobile()) {
+    const st = phoneStage(); alpha = st.alpha;
+    if (st.k === 0) { base = 0; m = 0; [gx, gy, gs] = hf; frac4 = 0; }
+    else {
+      base = st.k - 1; m = ease(clamp((VH * 0.8 - st.c) / (VH * 0.42)));
+      const wpp = 2 * HW / VH, fitS = i => Math.min(baseScale * SC_M[i], Math.max(st.h, 1) * 0.8 * wpp / BOX[i][1], innerWidth * 0.86 * wpp / BOX[i][0]);
+      gx = 0; gy = (1 - st.c / VH * 2) * HW; gs = lerp(fitS(base), fitS(st.k), m);
+      frac4 = st.k === 4 ? clamp((VH * 0.62 - st.c) / (VH * 0.35)) : st.k > 4 ? 1 : 0;
+    }
+  } else {
     base = Math.min(Math.floor(cur), shapes.length - 1);
-    const f = cur - base, mob = mobile(), O = mob ? OFF_M : OFF, nx = Math.min(base + 1, LAST);
+    const f = cur - base, nx = Math.min(base + 1, LAST);
     m = ease(clamp((f - 0.55) / 0.4));                 // morph only in the last part of a chapter
-    const fit = i => (i === 0 ? hf : mob ? [...O[i], baseScale * SC_M[i]] : i === LAST ? [...O[LAST], baseScale] : sideFit(i));
+    const fit = i => (i === 0 ? hf : i === LAST ? [...OFF[LAST], baseScale] : sideFit(i));
     const p0 = fit(base), p1 = fit(nx);
     gx = lerp(p0[0], p1[0], m); gy = lerp(p0[1], p1[1], m); gs = lerp(p0[2], p1[2], m);
-    if (mob && base > 0) gy += (0.5 - f) * 0.7;        // phones: the stage drifts with the scroll instead of sitting still
     frac4 = base === 4 ? clamp(f / 0.55) : base > 4 ? 1 : 0;
   }
   const A = shapes[base], B = shapes[Math.min(base + 1, shapes.length - 1)];
@@ -366,20 +393,21 @@ function frame(now) {
   // weights of chapters for map labels / route
   const w = k => (k === base ? 1 - m : k === base + 1 ? m : 0);
   routeGeo.setDrawRange(0, Math.floor(routeCount * frac4 / 3) * 3);
-  routeMat.opacity = w(4);
+  routeMat.opacity = w(4) * alpha;
+  mat.uniforms.uAlpha.value = alpha; mat.uniforms.uScale.value = gs;
   if (km) { km.textContent = (frac4 * 2.4).toFixed(2); mins.textContent = Math.round(frac4 * 38); }
 
   const k1 = pinKey(base, frac4), k2 = pinKey(Math.min(base + 1, LAST), frac4);
   pin.position.set(lerp(k1[0], k2[0], m), lerp(k1[1], k2[1], m) + Math.sin(now / 600) * 0.08, lerp(k1[2], k2[2], m));
-  pin.scale.setScalar(Math.max(lerp(k1[3], k2[3], m), 0.001));
+  pin.scale.setScalar(Math.max(lerp(k1[3], k2[3], m) * alpha, 0.001));
   pin.rotation.y = Math.sin(now / 1400) * 0.5 + mouse.x * 0.4 * (mouse.x < 2);
 
   const wm = w(1);
   CITIES.forEach(({ el, v }, i) => {
     v3.copy(v); group.localToWorld(v3).project(camera);
-    const op = clamp(wm * 1.6 - 0.6); el.style.opacity = op;
+    const op = clamp(wm * 1.6 - 0.6) * alpha; el.style.opacity = op;
     el.style.pointerEvents = op > 0.6 ? 'auto' : 'none'; el.tabIndex = op > 0.6 ? 0 : -1;
-    el.style.transform = `translate(${(v3.x + 1) / 2 * innerWidth}px,${(1 - v3.y) / 2 * innerHeight}px) translate(-50%,-130%)`;
+    el.style.transform = `translate(${(v3.x + 1) / 2 * innerWidth}px,${(1 - v3.y) / 2 * VH}px) translate(-50%,-130%)`;
   });
 
   mat.uniforms.uTime.value = reduce ? 0 : now / 1000;
