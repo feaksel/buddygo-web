@@ -59,7 +59,7 @@ scene.environmentIntensity = 0.9;
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(-4, 3, 2); scene.add(key);
 
-const mobile = () => innerWidth / innerHeight < 0.8;
+const mobile = () => innerWidth < 860; // same breakpoint as the CSS stacked layout
 const N = innerWidth < 760 ? 6000 : 11000;
 
 /* Sample N points from anything drawable on a 512² canvas — every shape is just a 2D drawing. */
@@ -147,7 +147,7 @@ const word = g => {
 
 await Promise.race([document.fonts.load('800 100px Fraunces'), new Promise(r => setTimeout(r, 2500))]);
 
-const MAP_S = 7.2, MAP_RX = -0.95, ST_S = 6, ST_RX = -1.05;
+const MAP_S = 7.2, MAP_RX = -0.5, ST_S = 6, ST_RX = -1.05;
 const shapes = [
   place(sample(paw), PAW_S),
   place(sample(turkey), MAP_S, MAP_RX, 0.05, u => Math.sin(u * 14) * 0.08),
@@ -160,7 +160,6 @@ const shapes = [
 ];
 // where each chapter's shape sits [x, y] (desktop / mobile)
 const OFF = [[3.7, 1.1], [2.0, -0.3], [-2.7, 0], [2.7, 0], [-1.6, -0.2], [2.7, 0], [-2.7, 0], [0, 1.9]];
-const OFF_M = [[0, 1.5], [0, 1.6], [0, 1.9], [0, 1.9], [0, 1.6], [0, 1.9], [0, 1.9], [0, 2.0]];
 const SC_M = [1, 1.0, 1, 1, 0.95, 1, 1, 0.8]; // per-chapter scale on phones (map & streets are wide)
 
 /* --- particles --- */
@@ -307,8 +306,25 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.05); last = now;
   cur = reduce ? target : lerp(cur, target, 1 - Math.exp(-dt * 4.5));
   intro = Math.min(intro + dt / 2.2, 1);
-  const base = Math.min(Math.floor(cur), shapes.length - 1), f = cur - base;
-  const m = ease(clamp((f - 0.55) / 0.4));             // morph only in the last part of a chapter
+  const hf = heroFit();
+  let base, m, gx, gy, gs;
+  if (mobile()) {
+    // phones: each shape lives in the empty top (42vh) of its own section and scrolls with it, so it never covers text
+    const k = sections.findLastIndex(s => s.getBoundingClientRect().top < innerHeight * 0.98);
+    const top = k > 0 ? sections[k].getBoundingClientRect().top : 0;
+    const anchor = [0, (1 - (top + innerHeight * 0.21) / innerHeight * 2) * HW, baseScale * SC_M[Math.max(k, 0)]];
+    base = Math.max(k - 1, 0); m = k > 0 ? ease(clamp((innerHeight - top) / (innerHeight * 0.55))) : 0;
+    const from = k <= 1 ? hf : anchor; // only the hero paw travels; later shapes morph in place
+    [gx, gy, gs] = (k <= 0 ? hf : from).map((v, i) => lerp(v, anchor[i], k <= 0 ? 0 : m));
+    frac4 = k === 4 ? clamp((innerHeight * 0.5 - top) / (innerHeight * 0.6)) : k > 4 ? 1 : 0;
+  } else {
+    base = Math.min(Math.floor(cur), shapes.length - 1);
+    const f = cur - base, O = OFF, nx = Math.min(base + 1, 7);
+    m = ease(clamp((f - 0.55) / 0.4));                 // morph only in the last part of a chapter
+    const off = i => (i === 0 ? hf : O[i]), cs = i => (i === 0 ? hf[2] : baseScale);
+    gx = lerp(off(base)[0], off(nx)[0], m); gy = lerp(off(base)[1], off(nx)[1], m); gs = lerp(cs(base), cs(nx), m);
+    frac4 = base === 4 ? clamp(f / 0.55) : base > 4 ? 1 : 0;
+  }
   const A = shapes[base], B = shapes[Math.min(base + 1, shapes.length - 1)];
   const ie = 1 - (1 - intro) ** 3;
 
@@ -321,16 +337,13 @@ function frame(now) {
   }
   geo.attributes.position.needsUpdate = true;
 
-  const O = mobile() ? OFF_M : OFF, hf = heroFit(), nx = Math.min(base + 1, 7);
-  const off = i => (i === 0 ? hf : O[i]), cs = i => (i === 0 ? hf[2] : baseScale * (mobile() ? SC_M[i] : 1));
-  group.position.set(lerp(off(base)[0], off(nx)[0], m), lerp(off(base)[1], off(nx)[1], m), 0);
-  group.scale.setScalar(lerp(cs(base), cs(nx), m));
-  group.rotation.y = lerp(group.rotation.y, mouse.x * 0.12 * (mouse.x < 2) + (reduce ? 0 : Math.sin(now / 3200) * 0.1), 0.05);
+  group.position.set(gx, gy, 0);
+  group.scale.setScalar(gs);
+  group.rotation.y = lerp(group.rotation.y, mouse.x * 0.12 * (mouse.x < 2) + (reduce || mobile() ? 0 : Math.sin(now / 3200) * 0.1), 0.05);
   group.rotation.x = lerp(group.rotation.x, -mouse.y * 0.06 * (mouse.y < 2), 0.05);
 
   // weights of chapters for map labels / route
   const w = k => (k === base ? 1 - m : k === base + 1 ? m : 0);
-  frac4 = base === 4 ? clamp(f / 0.55) : base > 4 ? 1 : 0;
   routeGeo.setDrawRange(0, Math.floor(routeCount * frac4 / 3) * 3);
   routeMat.opacity = w(4);
   if (km) { km.textContent = (frac4 * 2.4).toFixed(2); mins.textContent = Math.round(frac4 * 38); }
