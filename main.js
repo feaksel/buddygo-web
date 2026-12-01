@@ -174,9 +174,9 @@ const SC_M = [1, 1.0, 1, 1, 0.95, 1, 1, 0.8]; // per-chapter scale on phones (ma
 /* --- particles --- */
 const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N);
 const delay = new Float32Array(N), swirl = new Float32Array(N * 3), scatter = new Float32Array(N * 3);
-const palette = [new THREE.Color(0x5887f9), new THREE.Color(0xe776af), new THREE.Color(0xffc94a), new THREE.Color(0x3a4170)];
+const palette = [new THREE.Color(0x5876f8), new THREE.Color(0x60c3ff), new THREE.Color(0xffc94a)]; // brand, brand-2, accent (same as CSS tokens)
 for (let i = 0; i < N; i++) {
-  const c = palette[Math.random() < 0.5 ? 0 : Math.random() < 0.45 ? 1 : Math.random() < 0.75 ? 2 : 3];
+  const r = Math.random(), c = palette[r < 0.55 ? 0 : r < 0.85 ? 1 : 2]; // 55% brand · 30% brand-2 · 15% accent
   col.set([c.r, c.g, c.b], i * 3);
   size[i] = 0.5 + Math.random() ** 2 * 1.4;
   delay[i] = Math.random();
@@ -225,7 +225,7 @@ const prof = [new THREE.Vector2(0, -1.4)];
 for (let a = -40; a <= 90; a += 5) { const r = a * Math.PI / 180; prof.push(new THREE.Vector2(0.9 * Math.cos(r), 0.3 + 0.9 * Math.sin(r))); }
 const pin = new THREE.Group();
 pin.add(new THREE.Mesh(new THREE.LatheGeometry(prof, 64),
-  new THREE.MeshPhysicalMaterial({ color: 0x5887f9, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, metalness: 0.1 })));
+  new THREE.MeshPhysicalMaterial({ color: 0x5876f8, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, metalness: 0.1 })));
 const pawShapes = [[0, -0.12, 0.25], [-0.27, 0.13, 0.1], [-0.1, 0.28, 0.1], [0.1, 0.28, 0.1], [0.27, 0.13, 0.1]].map(([x, y, r]) => {
   const s = new THREE.Shape(); s.absarc(x, y, r, 0, Math.PI * 2); return s;
 });
@@ -246,7 +246,7 @@ group.add(pin);
 const routePts = ROUTE.map(([x, y]) => new THREE.Vector3(...pt(x / 512 - 0.5, 0.5 - y / 512, ST_S, ST_RX, 0.06)));
 const routeCurve = new THREE.CatmullRomCurve3(routePts, false, 'catmullrom', 0.05);
 const routeGeo = new THREE.TubeGeometry(routeCurve, 300, 0.055, 8);
-const routeMat = new THREE.MeshBasicMaterial({ color: 0xe776af, transparent: true, opacity: 0 });
+const routeMat = new THREE.MeshBasicMaterial({ color: 0xffb81f, transparent: true, opacity: 0 });
 const route = new THREE.Mesh(routeGeo, routeMat); group.add(route);
 const routeCount = routeGeo.index.count;
 
@@ -312,7 +312,8 @@ const BOX = shapes.map(a => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
 const sideFit = i => {
   const sec = sections[i], el = sec.querySelector('.card,.plain'), r = el.getBoundingClientRect(), wpp = 2 * HW / innerHeight;
   const [a, b] = sec.classList.contains('r') ? [24, r.left - 24] : [r.right + 24, innerWidth - 56];
-  const s = Math.min(1.15, (b - a) * wpp * 0.88 / BOX[i][0], innerHeight * wpp * 0.66 / BOX[i][1]);
+  const persp = i === 4 ? 0.7 : 1; // tilted street grid: its near edge projects wider than its box
+  const s = persp * Math.min(1.15, (b - a) * wpp * 0.88 / BOX[i][0], innerHeight * wpp * 0.66 / BOX[i][1]);
   return [((a + b) / 2 / innerWidth * 2 - 1) * HW * camera.aspect, OFF[i][1], s];
 };
 
