@@ -17,19 +17,33 @@ sections.forEach(s => {
 const io = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return;
   e.target.classList.add('in');
-  e.target.querySelectorAll('[data-count]').forEach(countUp);
-}), { threshold: 0.2 });
+}), { threshold: 0.12 });
 sections.forEach(s => io.observe(s));
-function countUp(el) {
-  if (el.dataset.done) return; el.dataset.done = 1;
-  const to = +el.dataset.count, t0 = performance.now();
-  const tick = now => {
-    const k = Math.min((now - t0) / 1600, 1);
-    el.textContent = Math.round(to * (1 - (1 - k) ** 3)).toLocaleString('tr-TR') + (k === 1 ? '+' : '');
-    if (k < 1) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-}
+/* ---------- themed service dropdown (listbox pattern) ---------- */
+const dd = $('#dd'), ddBtn = $('.dd-btn', dd), ddList = $('.dd-list', dd), opts = [...ddList.children];
+let act = 0;
+const openDD = open => {
+  ddList.hidden = !open; ddBtn.setAttribute('aria-expanded', open);
+  if (open) { act = opts.findIndex(o => o.getAttribute('aria-selected') === 'true'); mark(); ddList.focus(); }
+};
+const mark = () => opts.forEach((o, i) => o.classList.toggle('act', i === act));
+const pick = i => {
+  opts.forEach((o, k) => o.setAttribute('aria-selected', k === i));
+  ddBtn.querySelector('span').textContent = opts[i].firstChild.nextSibling.textContent;
+  ddBtn.querySelector('img').src = opts[i].querySelector('img').src;
+  openDD(false); ddBtn.focus();
+};
+ddBtn.addEventListener('click', () => openDD(ddList.hidden));
+opts.forEach((o, i) => o.addEventListener('click', () => pick(i)));
+ddList.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); act = (act + (e.key === 'ArrowDown' ? 1 : opts.length - 1)) % opts.length; mark(); }
+  else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(act); }
+  else if (e.key === 'Escape' || e.key === 'Tab') { openDD(false); ddBtn.focus(); }
+});
+document.addEventListener('click', e => { if (!dd.contains(e.target)) openDD(false); });
+$('#search').addEventListener('submit', e => {
+  e.target.action = 'https://buddygo.co/' + ddList.querySelector('[aria-selected=true]').dataset.v; // service page on the live site
+});
 
 /* ---------- WebGL ---------- */
 let renderer;
@@ -41,12 +55,12 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
 camera.position.set(0, 0, 10);
-scene.environmentIntensity = 0.55;
+scene.environmentIntensity = 0.9;
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-const key = new THREE.DirectionalLight(0xe776af, 2.2); key.position.set(-4, 3, 2); scene.add(key);
+const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(-4, 3, 2); scene.add(key);
 
 const mobile = () => innerWidth / innerHeight < 0.8;
-const N = innerWidth < 760 ? 7000 : 14000;
+const N = innerWidth < 760 ? 6000 : 11000;
 
 /* Sample N points from anything drawable on a 512² canvas — every shape is just a 2D drawing. */
 function sample(draw) {
@@ -80,8 +94,10 @@ function place(uv, s, rx = 0, zj = 0.15, bump) {
 }
 
 /* --- shapes --- */
+// pad (256,330,r116) is where the hero photo sits; the four toes are confetti above it
+const PAW_S = 8.5, PAD_R = 116 / 512, PAD_Y = 0.5 - 330 / 512;
 const paw = g => {
-  [[256, 340, 108, 92, 0], [128, 205, 44, 60, -0.45], [208, 128, 46, 64, -0.15], [304, 128, 46, 64, 0.15], [384, 205, 44, 60, 0.45]]
+  [[256, 330, 116, 100, 0], [130, 205, 40, 50, -0.5], [205, 150, 42, 52, -0.18], [307, 150, 42, 52, 0.18], [382, 205, 40, 50, 0.5]]
     .forEach(([x, y, a, b, r]) => { g.beginPath(); g.ellipse(x, y, a, b, r, 0, 7); g.fill(); });
 };
 const lonlat = (lo, la) => [(lo - 25.5) * 25.9, 256 - (la - 39) * 33.3];
@@ -124,16 +140,16 @@ const shield = g => {
 };
 const heart = g => { heartPath(g, 256, 270, 13.5); g.fill(); };
 const word = g => {
-  let px = 140; g.font = `800 ${px}px "Bricolage Grotesque", Poppins, sans-serif`;
-  px *= 480 / g.measureText('BuddyGo').width; g.font = `800 ${px}px "Bricolage Grotesque", Poppins, sans-serif`;
+  let px = 140; g.font = `800 ${px}px Fraunces, Georgia, serif`;
+  px *= 480 / g.measureText('BuddyGo').width; g.font = `800 ${px}px Fraunces, Georgia, serif`;
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BuddyGo', 256, 256);
 };
 
-await Promise.race([document.fonts.load('800 100px "Bricolage Grotesque"'), new Promise(r => setTimeout(r, 2500))]);
+await Promise.race([document.fonts.load('800 100px Fraunces'), new Promise(r => setTimeout(r, 2500))]);
 
 const MAP_S = 7.2, MAP_RX = -0.95, ST_S = 6, ST_RX = -1.05;
 const shapes = [
-  place(sample(paw), 4.6),
+  place(sample(paw), PAW_S),
   place(sample(turkey), MAP_S, MAP_RX, 0.05, u => Math.sin(u * 14) * 0.08),
   place(sample(house), 4.4),
   place(sample(phone), 4.6, 0, 0.1),
@@ -143,15 +159,16 @@ const shapes = [
   place(sample(word), 7.5, 0, 0.1),
 ];
 // where each chapter's shape sits [x, y] (desktop / mobile)
-const OFF = [[2.9, 0.1], [2.0, -0.3], [-2.7, 0], [2.7, 0], [-2.0, -0.2], [2.7, 0], [-2.7, 0], [0, 0.9]];
-const OFF_M = [[0, 1.7], [0, 1.4], [0, 1.9], [0, 1.9], [0, 1.4], [0, 1.9], [0, 1.9], [0, 1.6]];
+const OFF = [[3.7, 1.1], [2.0, -0.3], [-2.7, 0], [2.7, 0], [-1.6, -0.2], [2.7, 0], [-2.7, 0], [0, 1.9]];
+const OFF_M = [[0, 1.5], [0, 1.6], [0, 1.9], [0, 1.9], [0, 1.6], [0, 1.9], [0, 1.9], [0, 2.0]];
+const SC_M = [1, 1.0, 1, 1, 0.95, 1, 1, 0.8]; // per-chapter scale on phones (map & streets are wide)
 
 /* --- particles --- */
 const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N);
 const delay = new Float32Array(N), swirl = new Float32Array(N * 3), scatter = new Float32Array(N * 3);
-const palette = [new THREE.Color(0x5887f9), new THREE.Color(0xe776af), new THREE.Color(0xdfe6ff), new THREE.Color(0x8e7bff)];
+const palette = [new THREE.Color(0x5887f9), new THREE.Color(0xe776af), new THREE.Color(0xffc94a), new THREE.Color(0x3a4170)];
 for (let i = 0; i < N; i++) {
-  const c = palette[Math.random() < 0.45 ? 0 : Math.random() < 0.5 ? 1 : Math.random() < 0.6 ? 2 : 3];
+  const c = palette[Math.random() < 0.5 ? 0 : Math.random() < 0.45 ? 1 : Math.random() < 0.75 ? 2 : 3];
   col.set([c.r, c.g, c.b], i * 3);
   size[i] = 0.5 + Math.random() ** 2 * 1.4;
   delay[i] = Math.random();
@@ -164,7 +181,7 @@ geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.Dy
 geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
 geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
 const mat = new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  transparent: true, depthWrite: false,
   uniforms: { uTime: { value: 0 }, uPx: { value: 1 }, uMouse: { value: new THREE.Vector2(9, 9) }, uAspect: { value: 1 } },
   vertexShader: /* glsl */`
     attribute vec3 aColor; attribute float aSize;
@@ -178,15 +195,15 @@ const mat = new THREE.ShaderMaterial({
       float l = length(d);
       cp.xy += d / max(l, 1e-3) * vec2(1. / uAspect, 1.) * smoothstep(.22, 0., l) * .07 * cp.w; // cursor pushes dots away
       gl_Position = cp;
-      gl_PointSize = aSize * uPx * 30. / -mv.z;
-      vC = aColor; vA = .55 + .45 * sin(uTime * 2. + aSize * 90.);
+      gl_PointSize = aSize * uPx * (24. + 4. * sin(uTime * 2. + aSize * 90.)) / -mv.z;
+      vC = aColor; vA = .9;
     }`,
   fragmentShader: /* glsl */`
     varying vec3 vC; varying float vA;
     void main(){
       float d = length(gl_PointCoord - .5);
       if (d > .5) discard;
-      gl_FragColor = vec4(vC, smoothstep(.5, 0., d) * vA);
+      gl_FragColor = vec4(vC, smoothstep(.5, .38, d) * vA); // crisp confetti dot
     }`,
 });
 const group = new THREE.Group();
@@ -207,18 +224,18 @@ const pawMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(pawShapes, { depth: 0.1
 pawMesh.position.set(0, 0.32, 0.8); pin.add(pawMesh);
 const glowTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(231,118,175,.9)'); gr.addColorStop(1, 'rgba(231,118,175,0)');
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(31,35,64,.45)'); gr.addColorStop(1, 'rgba(31,35,64,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
 })();
-const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false }));
-glow.scale.set(3.2, 1.4, 1); glow.position.y = -1.6; pin.add(glow);
+const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, depthWrite: false }));
+glow.scale.set(2.4, 0.7, 1); glow.position.y = -1.6; pin.add(glow);
 pin.scale.setScalar(0.001);
 group.add(pin);
 
 /* --- walk route (tube revealed with drawRange) --- */
 const routePts = ROUTE.map(([x, y]) => new THREE.Vector3(...pt(x / 512 - 0.5, 0.5 - y / 512, ST_S, ST_RX, 0.06)));
 const routeCurve = new THREE.CatmullRomCurve3(routePts, false, 'catmullrom', 0.05);
-const routeGeo = new THREE.TubeGeometry(routeCurve, 300, 0.045, 8);
+const routeGeo = new THREE.TubeGeometry(routeCurve, 300, 0.055, 8);
 const routeMat = new THREE.MeshBasicMaterial({ color: 0xe776af, transparent: true, opacity: 0 });
 const route = new THREE.Mesh(routeGeo, routeMat); group.add(route);
 const routeCount = routeGeo.index.count;
@@ -227,7 +244,7 @@ const routeCount = routeGeo.index.count;
 const CITIES = [['İstanbul', 29, 41.02], ['Ankara', 32.85, 39.93], ['İzmir', 27.14, 38.42], ['Antalya', 30.7, 36.9], ['Bursa', 29.06, 40.19], ['Adana', 35.32, 37], ['Trabzon', 39.72, 41], ['Eskişehir', 30.52, 39.78]]
   .map(([n, lo, la]) => {
     const [x, y] = lonlat(lo, la);
-    const el = document.createElement('span'); el.className = 'city' + (/Bursa|Eskişehir|Adana/.test(n) ? ' minor' : ''); el.textContent = n; $('#labels').append(el);
+    const el = document.createElement('span'); el.className = 'city' + (/Bursa|Eskişehir|Adana|Antalya/.test(n) ? ' minor' : ''); el.textContent = n; $('#labels').append(el);
     return { el, v: new THREE.Vector3(...pt(x / 512 - 0.5, 0.5 - y / 512, MAP_S, MAP_RX, 0.05)) };
   });
 
@@ -237,13 +254,13 @@ const routeAt = t => routeCurve.getPointAt(Math.min(Math.max(t, 0), 1));
 const pinKey = (i, f) => {
   if (i === 1) return [istanbul.x, istanbul.y + 0.75, istanbul.z, 0.42];
   if (i === 4) { const p = routeAt(f); return [p.x, p.y + 0.6, p.z, 0.34]; }
-  if (i === 7) return [0, 1.75, 0, 0.38];
   return [0, 0, 0, 0.001];
 };
 
 /* ---------- scroll + pointer ---------- */
 let target = 0, cur = 0, frac4 = 0;
-const mouse = new THREE.Vector2(9, 9), look = new THREE.Vector2();
+const mouse = new THREE.Vector2(9, 9);
+let baseScale = 1;
 function readScroll() {
   const y = scrollY + innerHeight * 0.5, tops = sections.map(s => s.offsetTop);
   let i = tops.findLastIndex(t => t <= y); if (i < 0) i = 0;
@@ -263,10 +280,20 @@ function resize() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   mat.uniforms.uPx.value = renderer.getPixelRatio() * innerHeight / 900;
   mat.uniforms.uAspect.value = camera.aspect;
-  group.scale.setScalar(mobile() ? Math.min(0.62, camera.aspect * 0.95) : Math.min(1, camera.aspect / 1.6));
+  baseScale = mobile() ? Math.min(0.62, camera.aspect * 0.95) : Math.min(1, camera.aspect / 1.6);
   readScroll();
 }
 addEventListener('resize', resize); resize();
+
+// hero: put the paw's main pad exactly behind the photo, wherever CSS laid it out
+const heroImg = $('.hero-photo img'), HW = Math.tan(Math.PI / 9) * 10; // half view height at z=0 (fov 40, cam z 10)
+function heroFit() {
+  const r = heroImg.getBoundingClientRect();
+  const x = ((r.left + r.width / 2) / innerWidth * 2 - 1) * HW * camera.aspect;
+  const y = (1 - (r.top + r.height / 2) / innerHeight * 2) * HW;
+  const s = (r.width / 2 / innerHeight * 2 * HW) * 1.12 / (PAD_R * PAW_S); // 12% ring of dots around the photo
+  return [x, y - PAD_Y * PAW_S * s, s];
+}
 
 /* ---------- loop ---------- */
 const ease = t => t * t * (3 - 2 * t);
@@ -294,8 +321,10 @@ function frame(now) {
   }
   geo.attributes.position.needsUpdate = true;
 
-  const O = mobile() ? OFF_M : OFF, o1 = O[base], o2 = O[Math.min(base + 1, O.length - 1)];
-  group.position.set(lerp(o1[0], o2[0], m), lerp(o1[1], o2[1], m), 0);
+  const O = mobile() ? OFF_M : OFF, hf = heroFit(), nx = Math.min(base + 1, 7);
+  const off = i => (i === 0 ? hf : O[i]), cs = i => (i === 0 ? hf[2] : baseScale * (mobile() ? SC_M[i] : 1));
+  group.position.set(lerp(off(base)[0], off(nx)[0], m), lerp(off(base)[1], off(nx)[1], m), 0);
+  group.scale.setScalar(lerp(cs(base), cs(nx), m));
   group.rotation.y = lerp(group.rotation.y, mouse.x * 0.12 * (mouse.x < 2) + (reduce ? 0 : Math.sin(now / 3200) * 0.1), 0.05);
   group.rotation.x = lerp(group.rotation.x, -mouse.y * 0.06 * (mouse.y < 2), 0.05);
 
@@ -315,7 +344,7 @@ function frame(now) {
   CITIES.forEach(({ el, v }, i) => {
     v3.copy(v); group.localToWorld(v3).project(camera);
     el.style.opacity = clamp(wm * 1.6 - 0.6);
-    el.style.transform = `translate(${(v3.x + 1) / 2 * innerWidth}px,${(1 - v3.y) / 2 * innerHeight}px) translate(-50%,-150%)`;
+    el.style.transform = `translate(${(v3.x + 1) / 2 * innerWidth}px,${(1 - v3.y) / 2 * innerHeight}px) translate(-50%,-130%)`;
   });
 
   mat.uniforms.uTime.value = reduce ? 0 : now / 1000;
