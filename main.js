@@ -97,7 +97,7 @@ function place(uv, s, rx = 0, zj = 0.15, bump) {
 // pad (256,330,r116) is where the hero photo sits; the four toes are confetti above it
 const PAW_S = 8.5, PAD_R = 116 / 512, PAD_Y = 0.5 - 330 / 512;
 const paw = g => {
-  [[256, 330, 116, 100, 0], [130, 205, 40, 50, -0.5], [205, 150, 42, 52, -0.18], [307, 150, 42, 52, 0.18], [382, 205, 40, 50, 0.5]]
+  [[256, 330, 116, 100, 0], [146, 210, 38, 48, -0.5], [212, 152, 40, 50, -0.18], [300, 152, 40, 50, 0.18], [366, 210, 38, 48, 0.5]]
     .forEach(([x, y, a, b, r]) => { g.beginPath(); g.ellipse(x, y, a, b, r, 0, 7); g.fill(); });
 };
 const lonlat = (lo, la) => [(lo - 25.5) * 25.9, 256 - (la - 39) * 33.3];
@@ -139,13 +139,21 @@ const shield = g => {
   g.beginPath(); g.moveTo(172, 260); g.lineTo(236, 324); g.lineTo(352, 196); g.stroke();
 };
 const heart = g => { heartPath(g, 256, 270, 13.5); g.fill(); };
-const word = g => {
-  let px = 140; g.font = `800 ${px}px Fraunces, Georgia, serif`;
-  px *= 480 / g.measureText('BuddyGo').width; g.font = `800 ${px}px Fraunces, Georgia, serif`;
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BuddyGo', 256, 256);
-};
-
-await Promise.race([document.fonts.load('800 100px Fraunces'), new Promise(r => setTimeout(r, 2500))]);
+// final chapter: the real BuddyGo wordmark (vector, from the brand blog) drawn into the sampler
+const logo = new Image(); logo.src = 'assets/buddygo-wordmark.svg';
+await Promise.race([logo.decode().catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
+const LW = 496, LH = LW * (logo.naturalHeight / logo.naturalWidth || 0.34);
+const word = g => g.drawImage(logo, 8, 256 - LH / 2, LW, LH);
+const wordUV = sample(word);
+const logoRGB = (() => { // colour of the wordmark under each sampled dot
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d', { willReadFrequently: true });
+  word(g); const d = g.getImageData(0, 0, 512, 512).data, out = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const x = Math.min(511, (wordUV[i * 2] + 0.5) * 512 | 0), y = Math.min(511, (0.5 - wordUV[i * 2 + 1]) * 512 | 0), o = (y * 512 + x) * 4;
+    out.set(d[o + 3] ? [d[o] / 255, d[o + 1] / 255, d[o + 2] / 255] : [0.35, 0.46, 0.97], i * 3);
+  }
+  return out;
+})();
 
 const MAP_S = 7.2, MAP_RX = -0.5, ST_S = 6, ST_RX = -1.05;
 const shapes = [
@@ -156,10 +164,11 @@ const shapes = [
   place(sample(streets), ST_S, ST_RX, 0.03),
   place(sample(shield), 4.4),
   place(sample(heart), 4.6),
-  place(sample(word), 7.5, 0, 0.1),
+  place(wordUV, 7.5, 0, 0.1),
 ];
 // where each chapter's shape sits [x, y] (desktop / mobile)
-const OFF = [[3.7, 1.1], [2.0, -0.3], [-2.7, 0], [2.7, 0], [-1.6, -0.2], [2.7, 0], [-2.7, 0], [0, 1.9]];
+const OFF_M = Array(8).fill([0, 1.85]); // phones: one fixed stage near the top, cards slide over it
+const OFF = [[3.7, 1.1], [2.0, -0.3], [-2.7, 0], [2.7, 0], [-1.6, -0.2], [3.2, 0], [-2.7, 0], [0, 1.9]];
 const SC_M = [1, 1.0, 1, 1, 0.95, 1, 1, 0.8]; // per-chapter scale on phones (map & streets are wide)
 
 /* --- particles --- */
@@ -179,12 +188,13 @@ const geo = new THREE.BufferGeometry();
 geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
 geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
 geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+geo.setAttribute('aLogo', new THREE.BufferAttribute(logoRGB, 3));
 const mat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false,
-  uniforms: { uTime: { value: 0 }, uPx: { value: 1 }, uMouse: { value: new THREE.Vector2(9, 9) }, uAspect: { value: 1 } },
+  uniforms: { uLogo: { value: 0 }, uTime: { value: 0 }, uPx: { value: 1 }, uMouse: { value: new THREE.Vector2(9, 9) }, uAspect: { value: 1 } },
   vertexShader: /* glsl */`
-    attribute vec3 aColor; attribute float aSize;
-    uniform float uTime, uPx, uAspect; uniform vec2 uMouse;
+    attribute vec3 aColor, aLogo; attribute float aSize;
+    uniform float uTime, uPx, uAspect, uLogo; uniform vec2 uMouse;
     varying vec3 vC; varying float vA;
     void main(){
       vec3 p = position + 0.018 * vec3(sin(uTime*1.3 + aSize*40.), cos(uTime*1.1 + aSize*31.), 0.);
@@ -195,7 +205,7 @@ const mat = new THREE.ShaderMaterial({
       cp.xy += d / max(l, 1e-3) * vec2(1. / uAspect, 1.) * smoothstep(.22, 0., l) * .07 * cp.w; // cursor pushes dots away
       gl_Position = cp;
       gl_PointSize = aSize * uPx * (24. + 4. * sin(uTime * 2. + aSize * 90.)) / -mv.z;
-      vC = aColor; vA = .9;
+      vC = mix(aColor, aLogo, uLogo); vA = .9;
     }`,
   fragmentShader: /* glsl */`
     varying vec3 vC; varying float vA;
@@ -240,10 +250,10 @@ const route = new THREE.Mesh(routeGeo, routeMat); group.add(route);
 const routeCount = routeGeo.index.count;
 
 /* --- city labels on the map --- */
-const CITIES = [['İstanbul', 29, 41.02], ['Ankara', 32.85, 39.93], ['İzmir', 27.14, 38.42], ['Antalya', 30.7, 36.9], ['Bursa', 29.06, 40.19], ['Adana', 35.32, 37], ['Trabzon', 39.72, 41], ['Eskişehir', 30.52, 39.78]]
-  .map(([n, lo, la]) => {
+const CITIES = [['İstanbul', 29, 41.02, 'istanbul'], ['Ankara', 32.85, 39.93, 'ankara'], ['İzmir', 27.14, 38.42, 'izmir'], ['Antalya', 30.7, 36.9, 'antalya'], ['Bursa', 29.06, 40.19, 'bursa'], ['Adana', 35.32, 37, 'adana'], ['Trabzon', 39.72, 41, 'trabzon'], ['Eskişehir', 30.52, 39.78, 'eskisehir']]
+  .map(([n, lo, la, slug]) => {
     const [x, y] = lonlat(lo, la);
-    const el = document.createElement('span'); el.className = 'city' + (/Bursa|Eskişehir|Adana|Antalya/.test(n) ? ' minor' : ''); el.textContent = n; $('#labels').append(el);
+    const el = document.createElement('a'); el.href = 'https://buddygo.co/turkiye/' + slug; el.target = '_blank'; el.rel = 'noopener'; el.tabIndex = -1; el.className = 'city' + (/Bursa|Eskişehir|Adana|Antalya/.test(n) ? ' minor' : ''); el.textContent = n; $('#labels').append(el);
     return { el, v: new THREE.Vector3(...pt(x / 512 - 0.5, 0.5 - y / 512, MAP_S, MAP_RX, 0.05)) };
   });
 
@@ -308,20 +318,11 @@ function frame(now) {
   intro = Math.min(intro + dt / 2.2, 1);
   const hf = heroFit();
   let base, m, gx, gy, gs;
-  if (mobile()) {
-    // phones: each shape lives in the empty top (42vh) of its own section and scrolls with it, so it never covers text
-    const k = sections.findLastIndex(s => s.getBoundingClientRect().top < innerHeight * 0.98);
-    const top = k > 0 ? sections[k].getBoundingClientRect().top : 0;
-    const anchor = [0, (1 - (top + innerHeight * 0.21) / innerHeight * 2) * HW, baseScale * SC_M[Math.max(k, 0)]];
-    base = Math.max(k - 1, 0); m = k > 0 ? ease(clamp((innerHeight - top) / (innerHeight * 0.55))) : 0;
-    const from = k <= 1 ? hf : anchor; // only the hero paw travels; later shapes morph in place
-    [gx, gy, gs] = (k <= 0 ? hf : from).map((v, i) => lerp(v, anchor[i], k <= 0 ? 0 : m));
-    frac4 = k === 4 ? clamp((innerHeight * 0.5 - top) / (innerHeight * 0.6)) : k > 4 ? 1 : 0;
-  } else {
+  {
     base = Math.min(Math.floor(cur), shapes.length - 1);
-    const f = cur - base, O = OFF, nx = Math.min(base + 1, 7);
+    const f = cur - base, mob = mobile(), O = mob ? OFF_M : OFF, nx = Math.min(base + 1, 7);
     m = ease(clamp((f - 0.55) / 0.4));                 // morph only in the last part of a chapter
-    const off = i => (i === 0 ? hf : O[i]), cs = i => (i === 0 ? hf[2] : baseScale);
+    const off = i => (i === 0 ? hf : O[i]), cs = i => (i === 0 ? hf[2] : baseScale * (mob ? SC_M[i] : 1));
     gx = lerp(off(base)[0], off(nx)[0], m); gy = lerp(off(base)[1], off(nx)[1], m); gs = lerp(cs(base), cs(nx), m);
     frac4 = base === 4 ? clamp(f / 0.55) : base > 4 ? 1 : 0;
   }
@@ -339,8 +340,9 @@ function frame(now) {
 
   group.position.set(gx, gy, 0);
   group.scale.setScalar(gs);
-  group.rotation.y = lerp(group.rotation.y, mouse.x * 0.12 * (mouse.x < 2) + (reduce || mobile() ? 0 : Math.sin(now / 3200) * 0.1), 0.05);
-  group.rotation.x = lerp(group.rotation.x, -mouse.y * 0.06 * (mouse.y < 2), 0.05);
+  const free = base === 0 ? m : 1; // 0 while glued to the hero photo
+  group.rotation.y = lerp(group.rotation.y, free * (mouse.x * 0.12 * (mouse.x < 2) + (reduce || mobile() ? 0 : Math.sin(now / 3200) * 0.1)), 0.08);
+  group.rotation.x = lerp(group.rotation.x, free * -mouse.y * 0.06 * (mouse.y < 2), 0.08);
 
   // weights of chapters for map labels / route
   const w = k => (k === base ? 1 - m : k === base + 1 ? m : 0);
@@ -356,12 +358,14 @@ function frame(now) {
   const wm = w(1);
   CITIES.forEach(({ el, v }, i) => {
     v3.copy(v); group.localToWorld(v3).project(camera);
-    el.style.opacity = clamp(wm * 1.6 - 0.6);
+    const op = clamp(wm * 1.6 - 0.6); el.style.opacity = op;
+    el.style.pointerEvents = op > 0.6 ? 'auto' : 'none'; el.tabIndex = op > 0.6 ? 0 : -1;
     el.style.transform = `translate(${(v3.x + 1) / 2 * innerWidth}px,${(1 - v3.y) / 2 * innerHeight}px) translate(-50%,-130%)`;
   });
 
   mat.uniforms.uTime.value = reduce ? 0 : now / 1000;
-  camera.position.x = lerp(camera.position.x, mouse.x * 0.25 * (mouse.x < 2), 0.03);
+  camera.position.x = lerp(camera.position.x, free * mouse.x * 0.25 * (mouse.x < 2), 0.05);
+  mat.uniforms.uLogo.value = w(7);
   camera.lookAt(0, 0, 0);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
