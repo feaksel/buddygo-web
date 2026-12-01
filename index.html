@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BuddyGo · Köpek ve kedi bakıcısı bulun</title>
+<meta name="description" content="BuddyGo ile Türkiye'nin dört bir yanında kimliği doğrulanmış köpek ve kedi bakıcısı bulun. Köpek gezdirme, yatılı bakım, günlük bakım, ev ziyareti.">
+<meta name="theme-color" content="#070b1a">
+<meta property="og:title" content="BuddyGo · Sevgi dolu ve ailesi gibi">
+<meta property="og:description" content="Köpek bakıcısı, kedi bakıcısı bulun. Doğrulanmış bakıcılar, güvenli ödeme, canlı yürüyüş takibi.">
+<link rel="icon" href="https://buddygo.co/assets/img/buddygo-app-logo-64.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Poppins:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="loader" id="loader"><span>BuddyGo</span><i></i></div>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<header class="top">
+  <a class="brand" href="#hero" aria-label="BuddyGo ana sayfa">
+    <img src="https://buddygo.co/assets/img/buddygo-app-logo-64.webp" alt="" width="28" height="28">BuddyGo
+  </a>
+  <nav>
+    <a href="#hizmetler">Hizmetler</a>
+    <a href="#guven">Güvenlik</a>
+    <a href="#bakici">Bakıcı ol</a>
+  </nav>
+  <a class="btn sm" href="https://buddygo.co/" target="_blank" rel="noopener">Bakıcı bul</a>
+</header>
+
+<nav class="dots" id="dots" aria-label="Bölümler"></nav>
+
+<main>
+  <section id="hero" class="sec hero" data-title="Giriş">
+    <div class="card">
+      <p class="eyebrow">01 — Mutlu patiler</p>
+      <h1 class="reveal">Köpek bakıcısı,<br><em>kedi bakıcısı</em> bulun.</h1>
+      <p class="lead reveal">Sevgi dolu ve ailesi gibi. Kimliği doğrulanmış bakıcılar, mahallenizde, tek uygulamada.</p>
+      <form class="search reveal" action="https://buddygo.co/" target="_blank">
+        <select aria-label="Hizmet">
+          <option>Köpek gezdirme</option><option>Yatılı bakım</option><option>Günlük bakım</option><option>Yatılı ziyaret</option><option>Ev ziyareti</option>
+        </select>
+        <input aria-label="Konum" placeholder="Konum ara · ör. Kadıköy">
+        <button class="btn">Bakıcı bul</button>
+      </form>
+      <p class="scroll-hint reveal">Kaydırın ↓</p>
+    </div>
+  </section>
+
+  <section id="harita" class="sec" data-title="Türkiye">
+    <div class="card">
+      <p class="eyebrow">02 — 81 il</p>
+      <h2 class="reveal">Türkiye'de binlerce<br>bakıcı.</h2>
+      <p class="reveal">İstanbul'dan Antalya'ya, köşedeki sevimli komşunuzdan profesyonel walker'a. Size en yakın bakıcıyı haritada bulun.</p>
+      <p class="mono reveal"><b class="pulse"></b> Kadıköy'de 3 bakıcı şu an müsait</p>
+    </div>
+  </section>
+
+  <section id="hizmetler" class="sec r" data-title="Hizmetler">
+    <div class="card">
+      <p class="eyebrow">03 — Hizmetlerimiz</p>
+      <h2 class="reveal">Evcil dostunuz için<br>her şey, evde.</h2>
+      <p class="reveal">Köpek otellerine ve kedi bakımevlerine sıcak bir alternatif.</p>
+      <ul class="services">
+        <li class="reveal"><a href="https://buddygo.co/kopek-gezdirme" target="_blank" rel="noopener"><span>🐕</span><b>Köpek gezdirme</b><small>30 / 60 dk yürüyüş</small></a></li>
+        <li class="reveal"><a href="https://buddygo.co/yatili-bakim" target="_blank" rel="noopener"><span>🌙</span><b>Yatılı bakım</b><small>Bakıcının evinde</small></a></li>
+        <li class="reveal"><a href="https://buddygo.co/gunluk-bakim" target="_blank" rel="noopener"><span>☀️</span><b>Günlük bakım</b><small>Gün boyu kreş</small></a></li>
+        <li class="reveal"><a href="https://buddygo.co/yatili-ziyaret" target="_blank" rel="noopener"><span>🏠</span><b>Yatılı ziyaret</b><small>Sizin evinizde</small></a></li>
+        <li class="reveal"><a href="https://buddygo.co/ev-ziyareti" target="_blank" rel="noopener"><span>🐈</span><b>Ev ziyareti</b><small>Mama, oyun, kum</small></a></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="nasil" class="sec" data-title="Nasıl çalışır">
+    <div class="card">
+      <p class="eyebrow">04 — Nasıl çalışır</p>
+      <h2 class="reveal">Üç adımda<br>içiniz rahat.</h2>
+      <ol class="steps">
+        <li class="reveal"><i>1</i><div><b>Size uygun bakıcıyı bulun</b><small>Profilleri, fiyatları ve doğrulanmış yorumları inceleyin. <em>Ücretsiz</em></small></div></li>
+        <li class="reveal"><i>2</i><div><b>Bir buluşma ayarlayın</b><small>Rezervasyondan önce tanışın, bağlayıcı değil. <em>Ücretsiz</em></small></div></li>
+        <li class="reveal"><i>3</i><div><b>Güvenle ödeyin</b><small>Ödeme, hizmet tamamlanınca bakıcıya aktarılır.</small></div></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="yuruyus" class="sec r" data-title="Yürüyüş">
+    <div class="card">
+      <p class="eyebrow">05 — Canlı takip</p>
+      <h2 class="reveal">Her adım,<br>cebinizde.</h2>
+      <p class="reveal">Yürüyüş bitince BuddyGo Kartı gelir: rota, mesafe, molalar ve fotoğraflar.</p>
+      <div class="walkcard reveal">
+        <div class="wc-head"><img src="https://buddygo.co/assets/img/buddygo-app-logo-64.webp" alt="" width="22" height="22"><b>BuddyGo Kartı</b><span class="live">CANLI</span></div>
+        <div class="wc-grid">
+          <div><small>Başlangıç</small><b>08:30</b></div>
+          <div><small>Mesafe</small><b><span id="km">0.00</span> km</b></div>
+          <div><small>Süre</small><b><span id="min">0</span> dk</b></div>
+        </div>
+        <div class="wc-tags"><span>💧 Çiş molası ×2</span><span>💩 Kaka ×1</span><span>📸 4 fotoğraf</span></div>
+        <p class="wc-note">“Paşa bugün parkta çok mutluydu, bol bol koklaştı!” — Ece, walker</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="guven" class="sec" data-title="Güven">
+    <div class="card">
+      <p class="eyebrow">06 — BuddyGo Garantisi</p>
+      <h2 class="reveal">Güven, iddia değil<br>süreçtir.</h2>
+      <ul class="checks">
+        <li class="reveal">Kimlik ve adli sicil doğrulaması</li>
+        <li class="reveal">Zorunlu telefon doğrulaması</li>
+        <li class="reveal">iyzico ile şifreli, güvenli ödeme</li>
+        <li class="reveal">Rezervasyon koruması: son dakika iptalinde yeni bakıcı</li>
+        <li class="reveal">Yalnızca rezervasyon yapanların yorumları</li>
+      </ul>
+      <div class="stats">
+        <div class="reveal"><b data-count="10000">0</b><small>Mutlu patili dost</small></div>
+        <div class="reveal"><b>7/24</b><small>Destek ekibi</small></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="bakici" class="sec r" data-title="Bakıcı ol">
+    <div class="card">
+      <p class="eyebrow">07 — Ailemize katıl</p>
+      <h2 class="reveal">Sevdiğin işi yap,<br><em>kazan.</em></h2>
+      <p class="reveal">Kendi fiyatını belirle, kendi saatlerinde çalış. Katılmak ücretsizdir.</p>
+      <ol class="steps mini">
+        <li class="reveal"><i>1</i><div><b>Profilini oluştur</b></div></li>
+        <li class="reveal"><i>2</i><div><b>Onay sürecini geç</b></div></li>
+        <li class="reveal"><i>3</i><div><b>Kazanmaya başla</b></div></li>
+      </ol>
+      <a class="btn reveal" href="https://buddygo.co/bakici-ol" target="_blank" rel="noopener">Başvurumu başlat</a>
+      <div class="quotes">
+        <blockquote class="reveal">“Rahatça emanet edebiliyoruz.”<cite>Liza R. · Josie'nin annesi</cite></blockquote>
+        <blockquote class="reveal">“İlgili ve güven vericiydi.”<cite>Semih Ö. · Leo'nun babası</cite></blockquote>
+      </div>
+    </div>
+  </section>
+
+  <section id="indir" class="sec final" data-title="Uygulama">
+    <div class="card">
+      <h2 class="reveal">Her zaman bağlantıda kalın.</h2>
+      <p class="reveal">BuddyGo uygulamasını indirin; mesajlaşma, fotoğraf güncellemeleri ve GPS takibi elinizin altında.</p>
+      <div class="stores reveal">
+        <a class="btn" href="https://apps.apple.com/tr/app/buddygo/id1665147647" target="_blank" rel="noopener">App Store</a>
+        <a class="btn ghost" href="https://play.google.com/store/apps/details?id=co.buddygo.app" target="_blank" rel="noopener">▶ Google Play</a>
+      </div>
+    </div>
+    <footer>
+      <span>© 2026 BuddyGo · Mutlu patiler oluşturmak.</span>
+      <span>
+        <a href="https://www.instagram.com/buddygo.co/" target="_blank" rel="noopener">Instagram</a>
+        <a href="https://www.youtube.com/@buddygo-app" target="_blank" rel="noopener">YouTube</a>
+        <a href="https://blog.buddygo.co/" target="_blank" rel="noopener">Blog</a>
+        <a href="https://wa.me/905060334990" target="_blank" rel="noopener">WhatsApp destek</a>
+      </span>
+      <span class="muted">Konsept tasarım · Three.js / WebGL</span>
+    </footer>
+  </section>
+</main>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
